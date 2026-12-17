@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="夜勤記録">
+<title>夜勤記録</title>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root { --blue:#1f4e79; --red:#c00000; --pink:#ffe3e3; --green:#2e7d32; --gray:#6b6b6b; --line:#d6d6d6; --bg:#f4f6f8; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; background:var(--bg); color:#222; font-size:16px; }
+  header { position:sticky; top:0; z-index:5; background:var(--blue); color:#fff; padding:10px 14px; display:flex; align-items:center; gap:10px; }
+  header .t { font-weight:700; font-size:17px; flex:1; }
+  header .s { font-size:12px; opacity:.85; }
+  header button { background:rgba(255,255,255,.15); color:#fff; border:0; border-radius:8px; padding:8px 10px; font-size:13px; }
+  main { padding:10px 10px 120px; max-width:640px; margin:0 auto; }
+  .hidden { display:none !important; }
+  .card { background:#fff; border-radius:12px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  h2 { font-size:18px; margin:0 0 12px; }
+  label.f { display:block; font-size:13px; color:var(--gray); margin:12px 0 6px; }
+  select, input[type=text], input[type=password], input[type=tel], textarea { width:100%; font-size:18px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  textarea { min-height:80px; font-size:16px; }
+  .btn { display:block; width:100%; border:0; border-radius:12px; padding:16px; font-size:18px; font-weight:700; background:var(--blue); color:#fff; margin-top:16px; }
+  .btn.red { background:var(--red); }
+  .btn.ghost { background:#fff; color:var(--blue); border:1px solid var(--blue); }
+  .btn.small { padding:10px; font-size:15px; margin-top:8px; }
+  .btn:disabled { opacity:.5; }
+  .banner { background:var(--red); color:#fff; border-radius:12px; padding:12px 14px; margin-bottom:10px; font-weight:700; }
+  .banner button { margin-top:8px; width:100%; border:0; border-radius:10px; padding:12px; font-size:16px; font-weight:700; color:var(--red); background:#fff; }
+  .group { margin:16px 4px 6px; font-weight:700; color:var(--blue); font-size:15px; }
+  .row { background:#fff; border-radius:12px; padding:12px 14px; margin-bottom:8px; display:flex; gap:12px; align-items:flex-start; border-left:6px solid #9bb7d4; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .row.ins { background:var(--pink); border-left-color:var(--red); }
+  .row.done { opacity:.55; }
+  .row.inprogress { outline:3px solid var(--red); }
+  .row .when { min-width:74px; font-size:13px; color:var(--gray); }
+  .row.ins .when { color:var(--red); font-weight:700; }
+  .row .body { flex:1; }
+  .row .name { font-weight:700; font-size:17px; }
+  .row .items { font-size:14px; margin-top:2px; }
+  .row .memo { font-size:12px; color:var(--gray); margin-top:4px; }
+  .row .st { font-size:13px; margin-top:6px; font-weight:700; }
+  .row .st.ok { color:var(--green); }
+  .row .st.go { color:var(--red); }
+  .tag { display:inline-block; font-size:11px; padding:2px 6px; border-radius:6px; background:var(--red); color:#fff; margin-right:6px; vertical-align:middle; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:10px 14px; font-size:16px; }
+  .chip.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .check { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:10px; margin-bottom:8px; font-size:17px; background:#fff; }
+  .check input { width:24px; height:24px; }
+  .extra { font-size:14px; padding:8px 4px; border-bottom:1px solid var(--line); }
+  #bottomBar { position:fixed; left:0; right:0; bottom:0; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); background:#fff; box-shadow:0 -2px 6px rgba(0,0,0,.08); display:flex; gap:8px; z-index:5; }
+  #bottomBar .btn { margin:0; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:20; display:flex; align-items:flex-end; justify-content:center; }
+  .sheet { background:#fff; width:100%; max-width:640px; border-radius:16px 16px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); max-height:92vh; overflow:auto; }
+  #reader { width:100%; border-radius:12px; overflow:hidden; background:#000; min-height:260px; }
+  .hint { font-size:15px; margin:4px 0 10px; }
+  .toast { position:fixed; left:50%; top:70px; transform:translateX(-50%); background:#222; color:#fff; padding:12px 18px; border-radius:10px; z-index:30; font-size:15px; max-width:90%; text-align:center; }
+  .toast.err { background:var(--red); }
+  .muted { color:var(--gray); font-size:13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="flex:1">
+    <div class="t">夜勤記録</div>
+    <div class="s" id="hdrSub">ひまりえ津山</div>
+  </div>
+  <button id="btnReload" class="hidden">更新</button>
+  <button id="btnLogout" class="hidden">終了</button>
+</header>
+
+<main>
+  <!-- ログイン -->
+  <section id="vLogin" class="card hidden">
+    <h2>ログイン</h2>
+    <label class="f">名前</label>
+    <select id="loginStaff"><option value="">読み込み中…</option></select>
+    <label class="f">番号（4桁）</label>
+    <input id="loginPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+    <button class="btn" id="btnLogin">はじめる</button>
+    <p class="muted" id="verLogin"></p>
+  </section>
+
+  <!-- 今夜の予定 -->
+  <section id="vList" class="hidden">
+    <div id="openBanner"></div>
+    <div id="list"></div>
+    <div id="extras"></div>
+  </section>
+
+  <!-- 記録フォーム -->
+  <section id="vForm" class="card hidden">
+    <h2 id="fTitle"></h2>
+    <div class="muted" id="fSub"></div>
+    <label class="f">実施した項目</label>
+    <div id="fItems"></div>
+    <div id="fAddWrap">
+      <select id="fAdd"><option value="">＋ ほかの項目を追加</option></select>
+    </div>
+    <label class="f">尿</label>
+    <div class="chips" data-name="urine" data-opts="無,少,普,多"></div>
+    <label class="f">便</label>
+    <div class="chips" data-name="stool" data-opts="無,有"></div>
+    <input id="fStoolNote" type="text" placeholder="便の性状など（有のとき）" class="hidden" style="margin-top:8px">
+    <label class="f">状態</label>
+    <div class="chips" data-name="state" data-opts="良,不眠,不穏,その他"></div>
+    <label class="f">特記（いつもと違うことだけ）</label>
+    <textarea id="fNote"></textarea>
+    <button class="btn" id="btnSubmit">記録する</button>
+    <button class="btn ghost" id="btnCancelForm">やめる</button>
+  </section>
+</main>
+
+<div id="bottomBar" class="hidden">
+  <button class="btn ghost" id="btnExtra">予定外の介助を記録</button>
+</div>
+
+<!-- QR読み取り -->
+<div id="scanOv" class="overlay hidden">
+  <div class="sheet">
+    <h2 id="scanTitle">QRを読み取る</h2>
+    <div class="hint" id="scanHint"></div>
+    <div id="reader"></div>
+    <button class="btn ghost small" id="btnNoQr">QRが読めない</button>
+    <button class="btn ghost small" id="btnScanCancel">やめる</button>
+  </div>
+</div>
+
+<!-- 汎用ダイアログ -->
+<div id="dlgOv" class="overlay hidden">
+  <div class="sheet">
+    <h2 id="dlgTitle"></h2>
+    <div id="dlgBody" class="hint"></div>
+    <textarea id="dlgInput" class="hidden" placeholder="理由を入力"></textarea>
+    <div id="dlgBtns"></div>
+  </div>
+</div>
+
+<script>
+/* ===== 設定：Apps Script をデプロイしたURLをここに貼る ===== */
+const API_URL = 'ここにApps ScriptのウェブアプリURLを貼る';
+const WEB_VERSION = 'v0.1';
+/* ========================================================== */
+
+const $ = id => document.getElementById(id);
+const store = {
+  get token() { return localStorage.getItem('hm_token') || ''; },
+  set token(v) { v ? localStorage.setItem('hm_token', v) : localStorage.removeItem('hm_token'); },
+  get name() { return localStorage.getItem('hm_name') || ''; },
+  set name(v) { v ? localStorage.setItem('hm_name', v) : localStorage.removeItem('hm_name'); },
+};
+function apiUrl() {
+  const q = new URLSearchParams(location.search).get('api');
+  if (q) localStorage.setItem('hm_api', q);
+  return localStorage.getItem('hm_api') || API_URL;
+}
+
+let S = { data: null, timer: null };
+
+async function api(action, payload = {}) {
+  let res;
+  try {
+    res = await fetch(apiUrl(), { method: 'POST', body: JSON.stringify({ action, token: store.token, ...payload }) });
+  } catch (e) {
+    throw { message: '通信できません。電波を確認してください。つながらないときは紙に記録してください。', code: 'NET' };
+  }
+  const j = await res.json().catch(() => ({ ok: false, error: '応答が読めません' }));
+  if (!j.ok) {
+    if (j.code === 'AUTH') { store.token = ''; showLogin(); }
+    throw { message: j.error, code: j.code };
+  }
+  return j.data;
+}
+
+/* ---------- 表示の切り替え ---------- */
+function show(id) {
+  ['vLogin', 'vList', 'vForm'].forEach(v => $(v).classList.toggle('hidden', v !== id));
+  $('bottomBar').classList.toggle('hidden', id !== 'vList');
+  $('btnReload').classList.toggle('hidden', id !== 'vList');
+  $('btnLogout').classList.toggle('hidden', id === 'vLogin');
+  window.scrollTo(0, id === 'vList' ? window.scrollY : 0);
+}
+function toast(msg, err) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (err ? ' err' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), err ? 4500 : 2500);
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+/* ---------- ダイアログ ---------- */
+function dialog({ title, body, input = false, buttons }) {
+  return new Promise(resolve => {
+    $('dlgTitle').textContent = title;
+    $('dlgBody').innerHTML = body || '';
+    $('dlgInput').value = '';
+    $('dlgInput').classList.toggle('hidden', !input);
+    const wrap = $('dlgBtns');
+    wrap.innerHTML = '';
+    buttons.forEach(b => {
+      const el = document.createElement('button');
+      el.className = 'btn small ' + (b.cls || '');
+      el.textContent = b.label;
+      el.onclick = () => {
+        const val = $('dlgInput').value.trim();
+        if (b.needInput && !val) { toast('理由を入れてください', true); return; }
+        $('dlgOv').classList.add('hidden');
+        resolve({ key: b.key, value: val });
+      };
+      wrap.appendChild(el);
+    });
+    $('dlgOv').classList.remove('hidden');
+  });
+}
+
+/* ---------- ログイン ---------- */
+async function showLogin() {
+  stopAuto();
+  show('vLogin');
+  $('hdrSub').textContent = 'ひまりえ津山';
+  $('verLogin').textContent = '画面 ' + WEB_VERSION;
+  try {
+    const staff = await api('staffList');
+    $('loginStaff').innerHTML = '<option value="">選んでください</option>' +
+      staff.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  } catch (e) { toast(e.message, true); }
+}
+$('btnLogin').onclick = async () => {
+  const staffId = $('loginStaff').value, pin = $('loginPin').value;
+  if (!staffId || !pin) return toast('名前と番号を入れてください', true);
+  $('btnLogin').disabled = true;
+  try {
+    const r = await api('login', { staffId, pin });
+    store.token = r.token; store.name = r.name;
+    $('loginPin').value = '';
+    await loadList();
+  } catch (e) { toast(e.message, true); }
+  $('btnLogin').disabled = false;
+};
+$('btnLogout').onclick = async () => {
+  const r = await dialog({ title: '終了しますか', body: 'ログアウトします。次に使うときはもう一度番号を入れます。',
+    buttons: [{ key: 'y', label: '終了する', cls: 'red' }, { key: 'n', label: 'もどる', cls: 'ghost' }] });
+  if (r.key === 'y') { store.token = ''; store.name = ''; showLogin(); }
+};
+
+/* ---------- 今夜の予定 ---------- */
+async function loadList(silent) {
+  try {
+    const d = await api('tonight');
+    S.data = d;
+    renderList();
+    show('vList');
+    startAuto();
+  } catch (e) { if (!silent) toast(e.message, true); }
+}
+function startAuto() { stopAuto(); S.timer = setInterval(() => { if (!$('vList').classList.contains('hidden') && $('scanOv').classList.contains('hidden') && $('dlgOv').classList.contains('hidden')) loadList(true); }, 60000); }
+function stopAuto() { if (S.timer) clearInterval(S.timer); S.timer = null; }
+$('btnReload').onclick = () => loadList();
+
+function renderList() {
+  const d = S.data;
+  $('hdrSub').textContent = `${d.shiftDate} 夜勤　${d.staffName}`;
+  $('openBanner').innerHTML = d.openVisit
+    ? `<div class="banner">保険訪問中：${esc(d.openVisit.resName)}様（${esc(d.openVisit.startAt)}開始）<br>
+       <span style="font-weight:400;font-size:14px">終わったら終了を記録してください。訪問中は他の介助をしません。</span>
+       <button id="btnEndOpen">終了を記録する</button></div>` : '';
+  if (d.openVisit) $('btnEndOpen').onclick = () => tapPlan(d.list.find(p => p.planId === d.openVisit.planId));
+
+  let html = '', lastGroup = '';
+  d.list.forEach(p => {
+    const g = Number(p.time.slice(0, 2)) + '時台';
+    if (g !== lastGroup) { html += `<div class="group">${g}</div>`; lastGroup = g; }
+    const ins = p.kubun === '保険';
+    let st = '';
+    if (p.state === 'done') st = `<div class="st ok">✓ ${esc(p.doneAt)} ${esc(p.doneBy)}</div>`;
+    else if (p.state === 'inprogress') st = `<div class="st go">実施中（${esc(p.startAt)}〜）→ タップで終了</div>`;
+    html += `<div class="row ${ins ? 'ins' : ''} ${p.state}" data-plan="${esc(p.planId)}">
+      <div class="when">${esc(p.label)}</div>
+      <div class="body">
+        <div class="name">${ins ? '<span class="tag">保険</span>' : ''}${esc(p.resName)}様${p.room ? ' <span class="muted">' + esc(p.room) + '</span>' : ''}</div>
+        <div class="items">${esc(p.items.join('・'))}</div>
+        ${p.memo ? `<div class="memo">${esc(p.memo)}</div>` : ''}
+        ${st}
+      </div></div>`;
+  });
+  $('list').innerHTML = html || '<div class="card">今夜の予定はありません。</div>';
+  $('list').querySelectorAll('.row').forEach(el => el.onclick = () => tapPlan(d.list.find(p => p.planId === el.dataset.plan)));
+
+  $('extras').innerHTML = d.extras.length
+    ? '<div class="group">予定外の記録</div><div class="card">' + d.extras.map(x =>
+      `<div class="extra">${esc(x.at)}　${esc(x.resName)}様　${esc(x.items)}　<span class="muted">${esc(x.by)}</span></div>`).join('') + '</div>' : '';
+}
+
+/* ---------- タップしたときの流れ ---------- */
+async function tapPlan(p) {
+  if (!p) return;
+  if (p.state === 'done') return toast('記録済みです。追加で行ったときは「予定外の介助を記録」から');
+  const d = S.data;
+  let overrideReason = '';
+  const isOwnEnd = d.openVisit && d.openVisit.planId === p.planId;
+  if (d.openVisit && !isOwnEnd) {
+    const r = await dialog({
+      title: '保険訪問中です',
+      body: `${esc(d.openVisit.resName)}様の保険訪問（${esc(d.openVisit.startAt)}開始）が終わっていません。<br>先に終了を記録してください。`,
+      input: true,
+      buttons: [
+        { key: 'end', label: `${d.openVisit.resName}様の終了を記録する` },
+        { key: 'force', label: '理由を入れて記録する', cls: 'red', needInput: true },
+        { key: 'no', label: 'やめる', cls: 'ghost' },
+      ],
+    });
+    if (r.key === 'end') return tapPlan(d.list.find(x => x.planId === d.openVisit.planId));
+    if (r.key !== 'force') return;
+    overrideReason = r.value;
+  }
+  const kind = p.kubun === '保険' ? (p.state === 'inprogress' ? '保険終了' : '保険開始') : '実施';
+  const scan = await scanFor(p.resId, p.resName, kind === '保険開始' ? '保険訪問の開始' : kind === '保険終了' ? '保険訪問の終了' : '');
+  if (!scan) return;
+  if (kind === '保険開始') {
+    await submit({ kind, planId: p.planId, ...scan, overrideReason, items: p.items });
+    return;
+  }
+  openForm({ kind, plan: p, scan, overrideReason });
+}
+
+$('btnExtra').onclick = async () => {
+  const d = S.data;
+  let overrideReason = '';
+  if (d.openVisit) {
+    const r = await dialog({
+      title: '保険訪問中です',
+      body: `${esc(d.openVisit.resName)}様の保険訪問が終わっていません。`,
+      input: true,
+      buttons: [{ key: 'force', label: '理由を入れて記録する', cls: 'red', needInput: true }, { key: 'no', label: 'やめる', cls: 'ghost' }],
+    });
+    if (r.key !== 'force') return;
+    overrideReason = r.value;
+  }
+  const scan = await scanFor(null, null, '予定外の介助');
+  if (!scan) return;
+  if (!scan.qr) return toast('予定外の記録はQRの読み取りが必要です', true);
+  openForm({ kind: '予定外', plan: null, scan, overrideReason });
+};
+
+/* ---------- QR読み取り ---------- */
+let qr = null;
+function scanFor(resId, resName, purpose) {
+  return new Promise(async resolve => {
+    $('scanTitle').textContent = purpose ? `QRを読み取る（${purpose}）` : 'QRを読み取る';
+    $('scanHint').textContent = resName ? `${resName}様の部屋のQRを読み取ってください` : '居室のQRを読み取ってください';
+    $('scanOv').classList.remove('hidden');
+    $('btnNoQr').classList.toggle('hidden', !resId);
+    let busy = false;
+    const finish = async val => { await stopScan(); $('scanOv').classList.add('hidden'); resolve(val); };
+    $('btnScanCancel').onclick = () => finish(null);
+    $('btnNoQr').onclick = async () => {
+      await stopScan();
+      $('scanOv').classList.add('hidden');
+      const r = await dialog({ title: 'QRが読めない', body: '理由を入れてください（例：暗い、ラベルがはがれている）。この記録には印が付きます。', input: true,
+        buttons: [{ key: 'ok', label: 'QRなしで続ける', needInput: true }, { key: 'no', label: 'やめる', cls: 'ghost' }] });
+      resolve(r.key === 'ok' ? { qr: '', noQrReason: r.value, resId, resName } : null);
+    };
+    try {
+      qr = new Html5Qrcode('reader');
+      await qr.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 220, height: 220 } }, async text => {
+        if (busy) return;
+        busy = true;
+        try {
+          const r = await api('scan', { qr: text });
+          if (resId && r.resId !== resId) {
+            toast(`${r.resName}様のQRです。${resName}様の部屋を確認してください`, true);
+            setTimeout(() => (busy = false), 1500);
+            return;
+          }
+          if (navigator.vibrate) navigator.vibrate(80);
+          finish({ qr: text, resId: r.resId, resName: r.resName });
+        } catch (e) { toast(e.message, true); setTimeout(() => (busy = false), 1500); }
+      });
+    } catch (e) {
+      toast('カメラを起動できません。ブラウザのカメラ許可を確認してください', true);
+    }
+  });
+}
+async function stopScan() {
+  if (qr) { try { await qr.stop(); } catch (e) {} try { qr.clear(); } catch (e) {} qr = null; }
+}
+
+/* ---------- 記録フォーム ---------- */
+let F = null;
+function openForm({ kind, plan, scan, overrideReason }) {
+  F = { kind, plan, scan, overrideReason, items: new Set(plan ? plan.items : []) };
+  const name = plan ? plan.resName : scan.resName;
+  $('fTitle').textContent = `${name}様` + (kind === '保険終了' ? '（保険訪問の終了）' : kind === '予定外' ? '（予定外）' : '');
+  $('fSub').textContent = plan ? `${plan.label}　${plan.memo || ''}` : '予定にない介助を記録します（実費の都度払いの対象になります）';
+  const master = S.data.itemMaster;
+  const base = plan ? plan.items : master;
+  renderItems(base);
+  $('fAdd').innerHTML = '<option value="">＋ ほかの項目を追加</option>' + master.filter(m => !base.includes(m)).map(m => `<option>${esc(m)}</option>`).join('');
+  $('fAddWrap').classList.toggle('hidden', !plan);
+  document.querySelectorAll('#vForm .chips').forEach(c => {
+    c.dataset.value = '';
+    c.innerHTML = c.dataset.opts.split(',').map(o => `<button type="button" class="chip">${o}</button>`).join('');
+    c.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+      const on = !b.classList.contains('on');
+      c.querySelectorAll('.chip').forEach(x => x.classList.remove('on'));
+      if (on) b.classList.add('on');
+      c.dataset.value = on ? b.textContent : '';
+      if (c.dataset.name === 'stool') $('fStoolNote').classList.toggle('hidden', c.dataset.value !== '有');
+    });
+  });
+  $('fStoolNote').value = ''; $('fStoolNote').classList.add('hidden');
+  $('fNote').value = '';
+  show('vForm');
+}
+function renderItems(list) {
+  $('fItems').innerHTML = list.map(i =>
+    `<label class="check"><input type="checkbox" value="${esc(i)}" ${F.items.has(i) ? 'checked' : ''}> ${esc(i)}</label>`).join('');
+  $('fItems').querySelectorAll('input').forEach(cb => cb.onchange = () => cb.checked ? F.items.add(cb.value) : F.items.delete(cb.value));
+}
+$('fAdd').onchange = () => {
+  const v = $('fAdd').value;
+  if (!v) return;
+  F.items.add(v);
+  const shown = [...$('fItems').querySelectorAll('input')].map(x => x.value);
+  renderItems([...shown, v]);
+  $('fAdd').querySelector(`option[value="${CSS.escape(v)}"]`)?.remove();
+  $('fAdd').value = '';
+};
+$('btnCancelForm').onclick = () => { F = null; show('vList'); };
+$('btnSubmit').onclick = async () => {
+  if (!F) return;
+  const items = [...F.items];
+  if (!items.length) return toast('実施した項目を選んでください', true);
+  const val = n => document.querySelector(`#vForm .chips[data-name="${n}"]`).dataset.value || '';
+  const stool = val('stool') === '有' && $('fStoolNote').value.trim() ? `有（${$('fStoolNote').value.trim()}）` : val('stool');
+  await submit({
+    kind: F.kind, planId: F.plan ? F.plan.planId : '', qr: F.scan.qr, noQrReason: F.scan.noQrReason || '',
+    overrideReason: F.overrideReason, items, urine: val('urine'), stool, state: val('state'), note: $('fNote').value.trim(),
+  });
+};
+
+async function submit(payload) {
+  $('btnSubmit').disabled = true;
+  try {
+    const r = await api('record', payload);
+    toast(`${payload.kind === '保険開始' ? '開始' : payload.kind === '保険終了' ? '終了' : '記録'}しました（${r.at}）` + (r.warnings.length ? '　※印付き' : ''));
+    F = null;
+    await loadList();
+  } catch (e) {
+    if (e.code === 'OVERLAP') {
+      const d = await dialog({ title: '保険訪問中です', body: esc(e.message), input: true,
+        buttons: [{ key: 'force', label: '理由を入れて記録する', cls: 'red', needInput: true }, { key: 'no', label: 'やめる', cls: 'ghost' }] });
+      if (d.key === 'force') { $('btnSubmit').disabled = false; return submit({ ...payload, overrideReason: d.value }); }
+    } else {
+      toast(e.message, true);
+    }
+  }
+  $('btnSubmit').disabled = false;
+}
+
+/* ---------- 起動 ---------- */
+if (apiUrl().indexOf('http') !== 0) {
+  document.querySelector('main').innerHTML = '<div class="card">設定が必要です：index.html の API_URL に Apps Script のURLを貼ってください。</div>';
+} else if (store.token) {
+  loadList().catch(showLogin);
+} else {
+  showLogin();
+}
+</script>
+</body>
+</html>
