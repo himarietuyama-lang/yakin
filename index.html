@@ -21,7 +21,7 @@
   .card { background:#fff; border-radius:12px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,.08); }
   h2 { font-size:18px; margin:0 0 12px; }
   label.f { display:block; font-size:13px; color:var(--gray); margin:12px 0 6px; }
-  select, input[type=text], input[type=password], input[type=tel], textarea { width:100%; font-size:18px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  select, input[type=text], input[type=password], input[type=tel], input[type=time], input[type=date], textarea { width:100%; font-size:18px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
   textarea { min-height:80px; font-size:16px; }
   .btn { display:block; width:100%; border:0; border-radius:12px; padding:16px; font-size:18px; font-weight:700; background:var(--blue); color:#fff; margin-top:16px; }
   .btn.red { background:var(--red); }
@@ -35,6 +35,17 @@
   .row.ins { background:var(--pink); border-left-color:var(--red); }
   .row.done { opacity:.55; }
   .row.inprogress { outline:3px solid var(--red); }
+  .row.late { background:#fff1cc; border-left-color:#e69500; }
+  .row.ins.late { background:#ffe0b3; }
+  .row .st.warn { color:#b35c00; }
+  .row.skipped { opacity:.6; }
+  .row .st.skip { color:var(--gray); }
+  .row.invalid { opacity:.5; text-decoration:line-through; }
+  .admbtns { display:flex; gap:8px; margin-top:8px; }
+  .admbtns button { flex:1; border:1px solid var(--blue); background:#fff; color:var(--blue); border-radius:8px; padding:8px; font-size:14px; font-weight:700; }
+  .admbtns button.red { border-color:var(--red); color:var(--red); }
+  .warnbar { background:#e69500; color:#fff; border-radius:12px; padding:12px 14px; margin-bottom:10px; font-weight:700; }
+  .warnbar button { margin-top:8px; width:100%; border:0; border-radius:10px; padding:10px; font-size:15px; font-weight:700; color:#b35c00; background:#fff; }
   .row .when { min-width:74px; font-size:13px; color:var(--gray); }
   .row.ins .when { color:var(--red); font-weight:700; }
   .row .body { flex:1; }
@@ -70,6 +81,7 @@
     <div class="s" id="hdrSub">ひまりえ津山</div>
   </div>
   <button id="btnReload" class="hidden">更新</button>
+  <button id="btnAdmin" class="hidden">管理</button>
   <button id="btnLogout" class="hidden">終了</button>
 </header>
 
@@ -88,8 +100,21 @@
   <!-- 今夜の予定 -->
   <section id="vList" class="hidden">
     <div id="openBanner"></div>
+    <div id="lateBanner"></div>
     <div id="list"></div>
     <div id="extras"></div>
+  </section>
+
+  <!-- サ責：記録の管理 -->
+  <section id="vAdmin" class="hidden">
+    <div class="card">
+      <h2>記録の管理（サ責）</h2>
+      <label class="f">夜勤日</label>
+      <input type="date" id="admDate">
+      <button class="btn small" id="admLate">後から入力（紙に書いた分など）</button>
+      <button class="btn ghost small" id="admBack">今夜の一覧にもどる</button>
+    </div>
+    <div id="admList"></div>
   </section>
 
   <!-- 記録フォーム -->
@@ -125,8 +150,19 @@
     <h2 id="scanTitle">QRを読み取る</h2>
     <div class="hint" id="scanHint"></div>
     <div id="reader"></div>
+    <button class="btn ghost small" id="btnSkip">実施しなかった（拒否・睡眠中など）</button>
     <button class="btn ghost small" id="btnNoQr">QRが読めない</button>
     <button class="btn ghost small" id="btnScanCancel">やめる</button>
+  </div>
+</div>
+
+<!-- サ責：訂正・後から入力 -->
+<div id="admOv" class="overlay hidden">
+  <div class="sheet">
+    <h2 id="admTitle"></h2>
+    <div id="admBody"></div>
+    <button class="btn" id="admSave">保存する</button>
+    <button class="btn ghost small" id="admCancel">やめる</button>
   </div>
 </div>
 
@@ -143,7 +179,7 @@
 <script>
 /* ===== 設定：Apps Script をデプロイしたURLをここに貼る ===== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbx0SoXXCJL8MnsqR9OpzylpzZc7kD_C-cyEhCyDY_Hi3pbRDsiQQs2vATxlkBcSxex0/exec';
-const WEB_VERSION = 'v0.1';
+const WEB_VERSION = 'v0.3A';
 /* ========================================================== */
 
 const $ = id => document.getElementById(id);
@@ -178,10 +214,11 @@ async function api(action, payload = {}) {
 
 /* ---------- 表示の切り替え ---------- */
 function show(id) {
-  ['vLogin', 'vList', 'vForm'].forEach(v => $(v).classList.toggle('hidden', v !== id));
+  ['vLogin', 'vList', 'vForm', 'vAdmin'].forEach(v => $(v).classList.toggle('hidden', v !== id));
   $('bottomBar').classList.toggle('hidden', id !== 'vList');
   $('btnReload').classList.toggle('hidden', id !== 'vList');
   $('btnLogout').classList.toggle('hidden', id === 'vLogin');
+  $('btnAdmin').classList.toggle('hidden', !(id === 'vList' && S.data && S.data.role === 'サ責'));
   window.scrollTo(0, id === 'vList' ? window.scrollY : 0);
 }
 function toast(msg, err) {
@@ -253,6 +290,7 @@ async function loadList(silent) {
   try {
     const d = await api('tonight');
     S.data = d;
+    if (d.nowMs) S.clockOffset = d.nowMs - Date.now();
     renderList();
     show('vList');
     startAuto();
@@ -271,15 +309,25 @@ function renderList() {
        <button id="btnEndOpen">終了を記録する</button></div>` : '';
   if (d.openVisit) $('btnEndOpen').onclick = () => tapPlan(d.list.find(p => p.planId === d.openVisit.planId));
 
+  // サーバーとスマホの時計のずれを補正して「今」を出す
+  const now = Date.now() + (S.clockOffset || 0);
+  const lateMs = (d.lateMin || 60) * 60000;
+  let lateCount = 0, firstLate = '';
   let html = '', lastGroup = '';
   d.list.forEach(p => {
+    const late = p.state === 'todo' && now > p.dueMs + lateMs;
+    const longVisit = p.state === 'inprogress' && p.startMs && now > p.startMs + lateMs;
+    if (late || longVisit) { lateCount++; if (!firstLate) firstLate = p.planId; }
     const g = Number(p.time.slice(0, 2)) + '時台';
     if (g !== lastGroup) { html += `<div class="group">${g}</div>`; lastGroup = g; }
     const ins = p.kubun === '保険';
     let st = '';
     if (p.state === 'done') st = `<div class="st ok">✓ ${esc(p.doneAt)} ${esc(p.doneBy)}</div>`;
-    else if (p.state === 'inprogress') st = `<div class="st go">実施中（${esc(p.startAt)}〜）→ タップで終了</div>`;
-    html += `<div class="row ${ins ? 'ins' : ''} ${p.state}" data-plan="${esc(p.planId)}">
+    else if (p.state === 'skipped') st = `<div class="st skip">－ 実施なし（${esc(p.skipReason.replace('理由：', ''))}）${esc(p.doneAt)} ${esc(p.doneBy)}</div>`;
+    else if (p.state === 'inprogress') st = `<div class="st go">実施中（${esc(p.startAt)}〜）→ タップで終了</div>`
+      + (longVisit ? `<div class="st warn">⚠ 開始から${Math.floor((now - p.startMs) / 60000)}分たっています。終了の押し忘れはありませんか</div>` : '');
+    else if (late) st = `<div class="st warn">⚠ 予定の時刻を過ぎていますが、まだ記録がありません</div>`;
+    html += `<div class="row ${ins ? 'ins' : ''} ${p.state} ${late || longVisit ? 'late' : ''}" data-plan="${esc(p.planId)}" id="row-${esc(p.planId)}">
       <div class="when">${esc(p.label)}</div>
       <div class="body">
         <div class="name">${ins ? '<span class="tag">保険</span>' : ''}${esc(p.resName)}様${p.room ? ' <span class="muted">' + esc(p.room) + '</span>' : ''}</div>
@@ -289,6 +337,11 @@ function renderList() {
       </div></div>`;
   });
   $('list').innerHTML = html || '<div class="card">今夜の予定はありません。</div>';
+  $('lateBanner').innerHTML = lateCount
+    ? `<div class="warnbar">⚠ 時間を過ぎて記録のない予定が ${lateCount}件 あります<br>
+       <span style="font-weight:400;font-size:14px">実施した場合は記録を、できなかった場合はタップして「実施しなかった」を選んでください。</span>
+       <button id="btnGoLate">最初の1件へ移動</button></div>` : '';
+  if (lateCount) $('btnGoLate').onclick = () => document.getElementById('row-' + firstLate)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   $('list').querySelectorAll('.row').forEach(el => el.onclick = () => tapPlan(d.list.find(p => p.planId === el.dataset.plan)));
 
   $('extras').innerHTML = d.extras.length
@@ -299,7 +352,7 @@ function renderList() {
 /* ---------- タップしたときの流れ ---------- */
 async function tapPlan(p) {
   if (!p) return;
-  if (p.state === 'done') return toast('記録済みです。追加で行ったときは「予定外の介助を記録」から');
+  if (p.state === 'done' || p.state === 'skipped') return toast(S.data.role === 'サ責' ? '記録済みです。直すときは右上の「管理」から' : '記録済みです。まちがえたときはサ責に伝えてください');
   const d = S.data;
   let overrideReason = '';
   const isOwnEnd = d.openVisit && d.openVisit.planId === p.planId;
@@ -319,8 +372,22 @@ async function tapPlan(p) {
     overrideReason = r.value;
   }
   const kind = p.kubun === '保険' ? (p.state === 'inprogress' ? '保険終了' : '保険開始') : '実施';
-  const scan = await scanFor(p.resId, p.resName, kind === '保険開始' ? '保険訪問の開始' : kind === '保険終了' ? '保険訪問の終了' : '');
+  const scan = await scanFor(p.resId, p.resName, kind === '保険開始' ? '保険訪問の開始' : kind === '保険終了' ? '保険訪問の終了' : '', p.state === 'todo');
   if (!scan) return;
+  if (scan.skip) {
+    const r = await dialog({
+      title: `${p.resName}様　実施しなかった理由`,
+      body: '理由を選んでください。補足があれば下の欄に書けます（「その他」は必ず書く）。',
+      input: true,
+      buttons: [
+        { key: '拒否', label: '拒否' }, { key: '睡眠中', label: '睡眠中' }, { key: '不在', label: '不在' }, { key: '体調不良', label: '体調不良' },
+        { key: 'その他', label: 'その他（理由を書く）', needInput: true }, { key: 'no', label: 'やめる', cls: 'ghost' },
+      ],
+    });
+    if (r.key === 'no') return;
+    await submit({ kind: '未実施', planId: p.planId, reason: r.key === 'その他' ? r.value : r.key, note: r.key === 'その他' ? '' : r.value });
+    return;
+  }
   if (kind === '保険開始') {
     await submit({ kind, planId: p.planId, ...scan, overrideReason, items: p.items });
     return;
@@ -349,12 +416,14 @@ $('btnExtra').onclick = async () => {
 
 /* ---------- QR読み取り ---------- */
 let qr = null;
-function scanFor(resId, resName, purpose) {
+function scanFor(resId, resName, purpose, allowSkip) {
   return new Promise(async resolve => {
     $('scanTitle').textContent = purpose ? `QRを読み取る（${purpose}）` : 'QRを読み取る';
     $('scanHint').textContent = resName ? `${resName}様の部屋のQRを読み取ってください` : '居室のQRを読み取ってください';
     $('scanOv').classList.remove('hidden');
     $('btnNoQr').classList.toggle('hidden', !resId);
+    $('btnSkip').classList.toggle('hidden', !allowSkip);
+    $('btnSkip').onclick = () => finish({ skip: true });
     let busy = false;
     const finish = async val => { await stopScan(); $('scanOv').classList.add('hidden'); resolve(val); };
     $('btnScanCancel').onclick = () => finish(null);
@@ -448,7 +517,7 @@ async function submit(payload) {
   $('btnSubmit').disabled = true;
   try {
     const r = await api('record', payload);
-    toast(`${payload.kind === '保険開始' ? '開始' : payload.kind === '保険終了' ? '終了' : '記録'}しました（${r.at}）` + (r.warnings.length ? '　※印付き' : ''));
+    toast(`${payload.kind === '保険開始' ? '開始' : payload.kind === '保険終了' ? '終了' : payload.kind === '未実施' ? '「実施なし」を記録' : '記録'}しました（${r.at}）` + (r.warnings.length ? '　※印付き' : ''));
     F = null;
     await loadList();
   } catch (e) {
@@ -462,6 +531,120 @@ async function submit(payload) {
   }
   $('btnSubmit').disabled = false;
 }
+
+/* ---------- サ責：記録の管理 ---------- */
+let A = null;
+function shiftToday() { const d = new Date(Date.now() + (S.clockOffset || 0) - 12 * 3600000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+$('btnAdmin').onclick = () => { $('admDate').value = S.data.shiftDate || shiftToday(); loadAdmin(); };
+$('admBack').onclick = () => loadList();
+$('admDate').onchange = () => loadAdmin();
+async function loadAdmin() {
+  stopAuto();
+  try {
+    A = await api('adminDay', { shiftDate: $('admDate').value });
+    $('hdrSub').textContent = `${A.shiftDate} 夜勤の記録`;
+    $('admList').innerHTML = A.logs.length ? A.logs.map(l => {
+      const live = !l.invalid && l.kind !== '取消';
+      return `<div class="row ${l.kubun === '保険' ? 'ins' : ''} ${l.invalid ? 'invalid' : ''}">
+        <div class="when">${esc(l.at)}<br>${esc(l.kind)}</div>
+        <div class="body">
+          <div class="name">${esc(l.resName)}様</div>
+          <div class="items">${esc(l.items)}</div>
+          <div class="memo">${esc([l.staff, l.urine && '尿' + l.urine, l.stool && '便' + l.stool, l.state, l.note].filter(Boolean).join('　'))}</div>
+          ${l.warn ? `<div class="st warn">${esc(l.warn)}</div>` : ''}
+          ${l.reason ? `<div class="memo">${esc(l.reason)}</div>` : ''}
+          ${l.invalid ? `<div class="memo">【${esc(l.invalid)}】</div>` : ''}
+          ${live ? `<div class="admbtns"><button data-fix="${esc(l.id)}">訂正</button><button class="red" data-del="${esc(l.id)}">取消</button></div>` : ''}
+        </div></div>`;
+    }).join('') : '<div class="card">この夜勤日の記録はありません。</div>';
+    $('admList').querySelectorAll('[data-fix]').forEach(b => b.onclick = () => openFix(A.logs.find(l => l.id === b.dataset.fix)));
+    $('admList').querySelectorAll('[data-del]').forEach(b => b.onclick = () => doCancel(A.logs.find(l => l.id === b.dataset.del)));
+    show('vAdmin');
+  } catch (e) { toast(e.message, true); }
+}
+const opt = (list, cur) => list.map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+const itemChecks = (list, on) => list.map(i => `<label class="check"><input type="checkbox" name="admItem" value="${esc(i)}" ${on.includes(i) ? 'checked' : ''}> ${esc(i)}</label>`).join('');
+const careFields = l => `
+  <label class="f">尿</label><select id="aUrine">${opt(['', '無', '少', '普', '多'], l.urine || '')}</select>
+  <label class="f">便</label><input type="text" id="aStool" value="${esc(l.stool || '')}" placeholder="無／有（性状）">
+  <label class="f">状態</label><select id="aState">${opt(['', '良', '不眠', '不穏', 'その他'], l.state || '')}</select>
+  <label class="f">特記</label><textarea id="aNote">${esc(l.note || '')}</textarea>`;
+const checked = () => [...document.querySelectorAll('#admBody input[name=admItem]:checked')].map(x => x.value);
+function admOpen(title, html, onSave) {
+  $('admTitle').textContent = title; $('admBody').innerHTML = html; $('admOv').classList.remove('hidden');
+  $('admOv').querySelector('.sheet').scrollTop = 0;
+  $('admCancel').onclick = () => $('admOv').classList.add('hidden');
+  $('admSave').onclick = async () => {
+    $('admSave').disabled = true;
+    try { await onSave(); $('admOv').classList.add('hidden'); toast('保存しました'); await loadAdmin(); }
+    catch (e) { toast(e.message || String(e), true); }
+    $('admSave').disabled = false;
+  };
+}
+function openFix(l) {
+  const cur = l.items.split('、').filter(Boolean);
+  const withItems = l.kind !== '保険開始' && l.kind !== '未実施';
+  admOpen(`訂正：${l.resName}様（${l.kind}）`, `
+    <div class="muted">元の記録は消えず、「訂正済」として残ります。</div>
+    <label class="f">実際の時刻</label><input type="time" id="aTime" value="${esc(l.at)}">
+    ${withItems ? `<label class="f">実施した項目</label>${itemChecks([...new Set([...cur, ...A.itemMaster])], cur)}${careFields(l)}` : ''}
+    <label class="f">訂正の理由（必ず書く）</label><textarea id="aReason"></textarea>`,
+    async () => {
+      const reason = $('aReason').value.trim();
+      if (!reason) throw { message: '訂正の理由を入れてください' };
+      const body = { logId: l.id, time: $('aTime').value, reason };
+      if (withItems) Object.assign(body, { items: checked(), urine: $('aUrine').value, stool: $('aStool').value.trim(), state: $('aState').value, note: $('aNote').value.trim() });
+      await api('correct', body);
+    });
+}
+async function doCancel(l) {
+  const r = await dialog({ title: `取消：${l.resName}様（${l.kind} ${l.at}）`,
+    body: 'この記録を取り消します。元の記録は「取消」として残ります。' + (l.kind === '保険開始' ? '<br>同じ訪問の「保険終了」も一緒に取り消します。' : ''), input: true,
+    buttons: [{ key: 'ok', label: '理由を入れて取り消す', cls: 'red', needInput: true }, { key: 'no', label: 'やめる', cls: 'ghost' }] });
+  if (r.key !== 'ok') return;
+  try { await api('cancel', { logId: l.id, reason: r.value }); toast('取り消しました'); await loadAdmin(); } catch (e) { toast(e.message, true); }
+}
+$('admLate').onclick = () => {
+  const todo = A.plans.filter(p => !p.recorded);
+  admOpen(`後から入力（${A.shiftDate} 夜勤）`, `
+    <div class="muted">紙に書いた分などを入れます。「後入力」の印が付きます。</div>
+    <label class="f">対象</label>
+    <select id="aTarget">${todo.map(p => `<option value="${esc(p.planId)}">${esc(p.label)}　${esc(p.resName)}様　${esc(p.items.join('・'))}${p.kubun === '保険' ? '【保険】' : ''}</option>`).join('')}<option value="__extra">予定外の介助</option></select>
+    <div id="aResWrap"><label class="f">利用者</label><select id="aRes">${A.residents.map(r => `<option value="${esc(r.id)}">${esc(r.name)}様</option>`).join('')}</select></div>
+    <div id="aResultWrap"><label class="f">結果</label><select id="aResult"><option value="実施">実施した</option><option value="未実施">実施しなかった</option></select></div>
+    <div id="aSkipWrap"><label class="f">実施しなかった理由</label><select id="aSkip">${opt(['拒否', '睡眠中', '不在', '体調不良', 'その他'], '拒否')}</select></div>
+    <label class="f" id="aTimeLabel">実際の時刻</label><input type="time" id="aTime">
+    <div id="aEndWrap"><label class="f">終了の時刻（保険）</label><input type="time" id="aEnd"></div>
+    <label class="f">実施した職員</label><select id="aStaff">${A.staff.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select>
+    <div id="aDoneWrap"><label class="f">実施した項目</label><div id="aItems"></div>${careFields({})}</div>
+    <label class="f">後から入力する理由（必ず書く）</label><textarea id="aReason" placeholder="例：電波が切れて紙に記録した"></textarea>`,
+    async () => {
+      const t = $('aTarget').value, extra = t === '__extra';
+      const reason = $('aReason').value.trim();
+      if (!reason) throw { message: '後から入力する理由を入れてください' };
+      if (!$('aTime').value) throw { message: '実際の時刻を入れてください' };
+      await api('lateEntry', {
+        shiftDate: A.shiftDate, planId: extra ? '' : t, resId: extra ? $('aRes').value : '', result: extra ? '実施' : $('aResult').value,
+        skipReason: $('aSkip').value, time: $('aTime').value, endTime: $('aEnd').value, performerId: $('aStaff').value,
+        items: checked(), urine: $('aUrine').value, stool: $('aStool').value.trim(), state: $('aState').value, note: $('aNote').value.trim(), reason,
+      });
+    });
+  const sync = () => {
+    const t = $('aTarget').value, extra = t === '__extra', p = A.plans.find(x => x.planId === t);
+    const skipped = !extra && $('aResult').value === '未実施';
+    $('aResWrap').classList.toggle('hidden', !extra);
+    $('aResultWrap').classList.toggle('hidden', extra);
+    $('aSkipWrap').classList.toggle('hidden', !skipped);
+    $('aDoneWrap').classList.toggle('hidden', skipped);
+    $('aEndWrap').classList.toggle('hidden', !(p && p.kubun === '保険' && !skipped));
+    $('aTimeLabel').textContent = p && p.kubun === '保険' && !skipped ? '開始の時刻（保険）' : '実際の時刻';
+    $('aItems').innerHTML = itemChecks(p ? [...new Set([...p.items, ...A.itemMaster])] : A.itemMaster, p ? p.items : []);
+    if (p && !$('aTime').value) $('aTime').value = p.time;
+  };
+  $('aTarget').onchange = () => { $('aTime').value = ''; sync(); };
+  $('aResult').onchange = sync;
+  sync();
+};
 
 /* ---------- 起動 ---------- */
 if (apiUrl().indexOf('http') !== 0) {
