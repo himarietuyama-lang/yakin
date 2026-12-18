@@ -105,8 +105,8 @@
     <h2>ログイン</h2>
     <label class="f">名前</label>
     <select id="loginStaff"><option value="">読み込み中…</option></select>
-    <label class="f">番号（4桁）</label>
-    <input id="loginPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+    <label class="f">番号（職員は4桁）／サ責はパスワード</label>
+    <input id="loginPin" type="password" maxlength="64" autocomplete="off">
     <button class="btn" id="btnLogin">はじめる</button>
     <p class="muted" id="verLogin"></p>
   </section>
@@ -123,7 +123,7 @@
   <!-- サ責：記録の管理 -->
   <section id="vAdmin" class="hidden">
     <div class="tabs">
-      <button data-tab="rec" class="on">記録</button><button data-tab="res">入居者</button><button data-tab="staff">職員</button>
+      <button data-tab="rec" class="on">記録</button><button data-tab="res">入居者</button><button data-tab="staff">職員</button><button data-tab="plan">援助</button>
     </div>
     <div id="admRes" class="hidden">
       <div class="card">
@@ -133,6 +133,17 @@
         <button class="btn ghost small" id="admBack2">今夜の一覧にもどる</button>
       </div>
       <div id="resList"></div>
+    </div>
+    <div id="admPlan" class="hidden">
+      <div class="card">
+        <h2>援助の組み込み</h2>
+        <label class="f">入居者</label>
+        <select id="planRes"></select>
+        <button class="btn small" id="planNew">援助を追加</button>
+        <button class="btn ghost small" id="itemEdit">援助内容の一覧（選択肢）</button>
+        <button class="btn ghost small" id="admBack4">今夜の一覧にもどる</button>
+      </div>
+      <div id="planList"></div>
     </div>
     <div id="admStaff" class="hidden">
       <div class="card">
@@ -219,7 +230,7 @@
 <script>
 /* ===== 設定：Apps Script をデプロイしたURLをここに貼る ===== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbx0SoXXCJL8MnsqR9OpzylpzZc7kD_C-cyEhCyDY_Hi3pbRDsiQQs2vATxlkBcSxex0/exec';
-const WEB_VERSION = 'v0.3B1';
+const WEB_VERSION = 'v0.3B2';
 /* ========================================================== */
 
 const $ = id => document.getElementById(id);
@@ -598,9 +609,10 @@ function setTab(t) {
   $('admRec').classList.toggle('hidden', t !== 'rec');
   $('admRes').classList.toggle('hidden', t !== 'res');
   $('admStaff').classList.toggle('hidden', t !== 'staff');
+  $('admPlan').classList.toggle('hidden', t !== 'plan');
 }
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { setTab(b.dataset.tab); b.dataset.tab === 'res' ? loadRes() : b.dataset.tab === 'staff' ? loadStaff() : loadAdmin(); });
-$('admBack2').onclick = $('admBack3').onclick = () => loadList();
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { setTab(b.dataset.tab); b.dataset.tab === 'res' ? loadRes() : b.dataset.tab === 'staff' ? loadStaff() : b.dataset.tab === 'plan' ? loadPlans() : loadAdmin(); });
+$('admBack2').onclick = $('admBack3').onclick = $('admBack4').onclick = () => loadList();
 $('admBack').onclick = () => loadList();
 $('admDate').onchange = () => loadAdmin();
 async function loadAdmin() {
@@ -831,6 +843,120 @@ function openPw(forced) {
       localStorage.setItem('hm_must', '');
     }, async () => { if (forced) { toast('変更しました。もう一度「管理」を押してください'); await loadList(); } else await loadStaff(); });
 }
+
+/* ---------- サ責：援助の組み込み ---------- */
+let P = null;
+const DAYS = ['日', '月', '火', '水', '木', '金', '土'];
+function freqText(f) {
+  let m = f.match(/^曜日:(.+)$/); if (m) return '毎週 ' + m[1].split('').join('・');
+  m = f.match(/^(\d+)週:(.+)$/); if (m) return m[1] + '週ごと（基準日 ' + m[2] + '）';
+  return '毎日';
+}
+async function loadPlans(keepRes) {
+  try {
+    P = await api('planList');
+    const cur = keepRes || $('planRes').value;
+    $('planRes').innerHTML = P.residents.map(r => `<option value="${esc(r.id)}">${esc(r.name)}様${STATUS[r.status] ? '（' + STATUS[r.status] + '）' : ''}　${P.plans.filter(p => p.resId === r.id && p.on).length}件</option>`).join('');
+    if (cur && P.residents.some(r => r.id === cur)) $('planRes').value = cur;
+    renderPlans();
+    $('hdrSub').textContent = '援助の組み込み';
+    show('vAdmin');
+  } catch (e) { toast(e.message, true); }
+}
+function renderPlans() {
+  const rid = $('planRes').value;
+  const list = P.plans.filter(p => p.resId === rid);
+  $('planList').innerHTML = list.map(p => `<div class="row ${p.kubun === '保険' ? 'ins' : ''} ${p.on ? '' : 'done'}">
+    <div class="when">${esc(p.time)}<br>${esc(p.label !== p.time ? p.label : '')}</div>
+    <div class="body">
+      <div class="name">${p.kubun === '保険' ? '<span class="tag">保険</span>' : ''}${esc(p.items.join('・'))}${p.on ? '' : '<span class="badge">中止中</span>'}</div>
+      <div class="memo">${esc(freqText(p.freq))}${p.memo ? '　' + esc(p.memo) : ''}</div>
+      <div class="admbtns"><button data-pedit="${esc(p.planId)}">変更</button><button data-pcopy="${esc(p.planId)}">複製</button><button class="${p.on ? 'red' : ''}" data-ptog="${esc(p.planId)}">${p.on ? '中止' : '再開'}</button></div>
+    </div></div>`).join('') || '<div class="card">この入居者の援助は、まだありません。</div>';
+  const by = id => P.plans.find(p => p.planId === id);
+  $('planList').querySelectorAll('[data-pedit]').forEach(b => b.onclick = () => openPlan(by(b.dataset.pedit), false));
+  $('planList').querySelectorAll('[data-pcopy]').forEach(b => b.onclick = () => openPlan(by(b.dataset.pcopy), true));
+  $('planList').querySelectorAll('[data-ptog]').forEach(b => b.onclick = async () => {
+    const p = by(b.dataset.ptog);
+    const d = await dialog({ title: p.on ? '援助を中止' : '援助を再開', body: `${esc(p.time)}　${esc(p.items.join('・'))}<br>${p.on ? '今から職員の一覧に出なくなります。' : '今から職員の一覧に出ます。'}`,
+      buttons: [{ key: 'ok', label: p.on ? '中止する' : '再開する', cls: p.on ? 'red' : '' }, { key: 'no', label: 'やめる', cls: 'ghost' }] });
+    if (d.key !== 'ok') return;
+    try { await api('planToggle', { planId: p.planId, on: !p.on }); toast(p.on ? '中止しました' : '再開しました'); loadPlans(p.resId); } catch (e) { toast(e.message, true); }
+  });
+}
+$('planRes').onchange = renderPlans;
+$('planNew').onclick = () => openPlan(null, false);
+function openPlan(src, copy) {
+  const p = src || { time: '', label: '', kubun: '実費', items: [], freq: '毎日', memo: '' };
+  const editId = src && !copy ? src.planId : '';
+  const resId = copy || !src ? $('planRes').value : src.resId;
+  const names = P.items.filter(i => i.on).map(i => i.name);
+  const all = [...new Set([...p.items, ...names])];
+  const wk = (p.freq.match(/^曜日:(.+)$/) || [])[1] || '';
+  const nw = p.freq.match(/^(\d+)週:(.+)$/);
+  admOpen(editId ? '援助を変更' : copy ? '援助を複製' : '援助を追加', `
+    <div class="muted">保存した時点から、職員の一覧に反映されます。</div>
+    <label class="f">入居者</label><select id="pRes" ${editId ? 'disabled' : ''}>${P.residents.map(r => `<option value="${esc(r.id)}" ${r.id === resId ? 'selected' : ''}>${esc(r.name)}様</option>`).join('')}</select>
+    <label class="f">区分</label><select id="pKubun">${opt(['実費', '保険'], p.kubun)}</select>
+    <label class="f">時刻（並び順と、時間超過の警告に使います）</label><input type="time" id="pTime" value="${esc(p.time)}">
+    <label class="f">一覧に出す時間の表示（空なら時刻。保険は「21:30〜21:45」のように終了まで書く）</label><input type="text" id="pLabel" value="${esc(p.label === p.time ? '' : p.label)}" placeholder="例：20時台／21:30〜21:45">
+    <div id="pNear" class="muted" style="margin-top:8px"></div>
+    <label class="f">援助の内容</label>${itemChecks(all, p.items)}
+    <label class="f">頻度</label><select id="pFreq"><option value="d" ${!wk && !nw ? 'selected' : ''}>毎日</option><option value="w" ${wk ? 'selected' : ''}>曜日を決める</option><option value="n" ${nw ? 'selected' : ''}>何週かごと</option></select>
+    <div id="pWk" class="chips" style="margin-top:8px">${DAYS.map(d => `<button type="button" class="chip ${wk.includes(d) ? 'on' : ''}">${d}</button>`).join('')}</div>
+    <div id="pNw"><label class="f">何週ごと</label><input type="tel" id="pWeeks" value="${nw ? esc(nw[1]) : '4'}"><label class="f">基準日（この日から数えます）</label><input type="date" id="pBase" value="${nw ? esc(nw[2]) : ''}"></div>
+    <label class="f">メモ（一覧に小さく出る注意書き）</label><input type="text" id="pMemo" value="${esc(p.memo)}">`,
+    async () => {
+      const mode = $('pFreq').value;
+      let freq = '毎日';
+      if (mode === 'w') {
+        const days = [...$('pWk').querySelectorAll('.chip.on')].map(c => c.textContent).join('');
+        if (!days) throw { message: '曜日を1つ以上選んでください' };
+        freq = '曜日:' + days;
+      } else if (mode === 'n') {
+        if (!/^\d+$/.test($('pWeeks').value) || !$('pBase').value) throw { message: '何週ごとか（数字）と基準日を入れてください' };
+        freq = Number($('pWeeks').value) + '週:' + $('pBase').value;
+      }
+      const body = { planId: editId, resId: $('pRes').value, kubun: $('pKubun').value, time: $('pTime').value, label: $('pLabel').value, items: checked(), freq, memo: $('pMemo').value };
+      try { await api('planSave', body); }
+      catch (e) {
+        if (e.code !== 'PLAN_OVERLAP') throw e;
+        $('admOv').classList.add('hidden');
+        const d = await dialog({ title: '時間が重なっています', body: esc(e.message).replace(/\n/g, '<br>') + '<br><br>保険の訪問中は、ほかの援助をしない決まりです。それでも保存しますか。',
+          buttons: [{ key: 'ok', label: 'このまま保存する', cls: 'red' }, { key: 'no', label: 'もどって直す', cls: 'ghost' }] });
+        if (d.key !== 'ok') { $('admOv').classList.remove('hidden'); throw { message: '時刻を直してください' }; }
+        await api('planSave', { ...body, force: true });
+      }
+      S.planRes = body.resId;
+    }, () => loadPlans(S.planRes));
+  $('pWk').querySelectorAll('.chip').forEach(c => c.onclick = () => c.classList.toggle('on'));
+  const sync = () => {
+    $('pWk').classList.toggle('hidden', $('pFreq').value !== 'w');
+    $('pNw').classList.toggle('hidden', $('pFreq').value !== 'n');
+    const t = $('pTime').value;
+    if (!t) { $('pNear').textContent = ''; return; }
+    const key = x => { const [h, m] = x.split(':').map(Number); return h * 60 + m + (h < 12 ? 1440 : 0); };
+    const near = P.plans.filter(x => x.on && x.planId !== editId && Math.abs(key(x.time) - key(t)) <= 20).slice(0, 8);
+    const nm = id => (P.residents.find(r => r.id === id) || {}).name || id;
+    $('pNear').innerHTML = near.length ? '前後20分の援助：<br>' + near.map(x => `${esc(x.time)}　${x.kubun === '保険' ? '【保険】' : ''}${esc(nm(x.resId))}様　${esc(x.items.join('・'))}`).join('<br>') : '前後20分に、ほかの援助はありません。';
+  };
+  $('pFreq').onchange = sync; $('pTime').onchange = sync; sync();
+}
+$('itemEdit').onclick = () => {
+  admOpen('援助内容の一覧（選択肢）', `
+    <div class="muted">チェックを外すと、選択肢に出なくなります（過去の記録はそのまま残ります）。名前の変更はできません。変えたいときは新しく追加して、古いほうのチェックを外してください。</div>
+    <label class="f">新しく追加する</label><input type="text" id="iNew" placeholder="例：口腔ケア">
+    <label class="f">今ある選択肢</label>
+    ${P.items.map(i => `<label class="check"><input type="checkbox" name="iOn" value="${esc(i.name)}" ${i.on ? 'checked' : ''}> ${esc(i.name)}</label>`).join('')}`,
+    async () => {
+      const add = $('iNew').value.trim();
+      if (add) await api('itemSave', { name: add });
+      for (const cb of document.querySelectorAll('#admBody input[name=iOn]')) {
+        const cur = P.items.find(i => i.name === cb.value);
+        if (cur && cur.on !== cb.checked) await api('itemSave', { name: cb.value, on: cb.checked });
+      }
+    }, () => loadPlans());
+};
 
 /* ---------- 起動 ---------- */
 if (apiUrl().indexOf('http') !== 0) {
